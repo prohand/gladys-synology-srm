@@ -4,176 +4,550 @@
   "name": "Synology SRM",
   "description": {
     "en": "Synology SRM routers: connected devices, throughput, router status",
-    "fr": "Intégration Synology SRM pour Gladys Assistant.",
-    "de": "Synology SRM-Integration für Gladys Assistant.",
-    "es": "Integración de Synology SRM para Gladys Assistant."
+    "fr": "Routeurs Synology SRM : appareils connectés, débit et état du routeur",
+    "de": "Synology-SRM-Router: verbundene Geräte, Datendurchsatz und Routerstatus",
+    "es": "Routers Synology SRM: dispositivos conectados, caudal y estado del router"
   },
   "version": "1.0.0",
   "docker_image": "ghcr.io/prohand/gladys-synology-srm:1.0.0",
   "gladys_version": ">=5.1.0",
   "cover_image": "https://raw.githubusercontent.com/prohand/gladys-synology-srm/main/cover.png",
   "categories": ["network"],
-  "transports": ["local", "cloud"],
+  "transports": ["local"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "Your Synology router",
+        "fr": "Votre routeur Synology",
+        "de": "Ihr Synology-Router",
+        "es": "Su router Synology"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Gladys reads the router over your local network, through the SRM web API. Use the administrator account of SRM (the one created when the router was installed). Two-step verification must be off for this account.",
+        "fr": "Gladys lit le routeur sur votre réseau local, via l'API web de SRM. Utilisez le compte administrateur de SRM (celui créé à l'installation du routeur). La validation en deux étapes doit être désactivée pour ce compte.",
+        "de": "Gladys liest den Router über Ihr lokales Netzwerk mit der Web-API von SRM. Verwenden Sie das Administratorkonto von SRM (das bei der Einrichtung des Routers angelegte). Die 2-Faktor-Authentifizierung muss für dieses Konto deaktiviert sein.",
+        "es": "Gladys lee el router a través de su red local, mediante la API web de SRM. Use la cuenta de administrador de SRM (la creada al instalar el router). La verificación en dos pasos debe estar desactivada para esta cuenta."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://kb.synology.com/en-global/SRM/help/SRM/ControlPanel/system_user",
+          "label": {
+            "en": "SRM user accounts",
+            "fr": "Comptes utilisateur SRM",
+            "de": "SRM-Benutzerkonten",
+            "es": "Cuentas de usuario de SRM"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "key": "host",
+      "type": "string",
+      "label": {
+        "en": "Router address",
+        "fr": "Adresse du routeur",
+        "de": "Adresse des Routers",
+        "es": "Dirección del router"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "description": {
+        "en": "IP address or host name of the router on your network.",
+        "fr": "Adresse IP ou nom du routeur sur votre réseau.",
+        "de": "IP-Adresse oder Hostname des Routers in Ihrem Netzwerk.",
+        "es": "Dirección IP o nombre del router en su red."
+      },
+      "placeholder": {
+        "en": "e.g. 192.168.1.1",
+        "fr": "ex. 192.168.1.1",
+        "de": "z. B. 192.168.1.1",
+        "es": "p. ej. 192.168.1.1"
+      },
+      "required": true
     },
     {
-      "key": "longitude",
+      "key": "port",
       "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+      "label": {
+        "en": "Port",
+        "fr": "Port",
+        "de": "Port",
+        "es": "Puerto"
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
-    },
-    {
-      "key": "unit",
-      "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
+      "description": {
+        "en": "Port of the SRM web interface: 8001 in HTTPS, 8000 in HTTP.",
+        "fr": "Port de l'interface web de SRM : 8001 en HTTPS, 8000 en HTTP.",
+        "de": "Port der SRM-Weboberfläche: 8001 für HTTPS, 8000 für HTTP.",
+        "es": "Puerto de la interfaz web de SRM: 8001 en HTTPS, 8000 en HTTP."
+      },
       "required": false,
-      "default": "celsius",
-      "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
-      ]
+      "default": 8001,
+      "min": 1,
+      "max": 65535
+    },
+    {
+      "key": "username",
+      "type": "string",
+      "label": {
+        "en": "Administrator account",
+        "fr": "Compte administrateur",
+        "de": "Administratorkonto",
+        "es": "Cuenta de administrador"
+      },
+      "required": false,
+      "default": "admin"
+    },
+    {
+      "key": "password",
+      "type": "secret",
+      "label": {
+        "en": "Password",
+        "fr": "Mot de passe",
+        "de": "Passwort",
+        "es": "Contraseña"
+      },
+      "required": true
+    },
+    {
+      "key": "ssl",
+      "type": "boolean",
+      "label": {
+        "en": "Use HTTPS",
+        "fr": "Utiliser HTTPS",
+        "de": "HTTPS verwenden",
+        "es": "Usar HTTPS"
+      },
+      "required": false,
+      "default": true
+    },
+    {
+      "key": "verify_ssl",
+      "type": "boolean",
+      "label": {
+        "en": "Check the certificate",
+        "fr": "Vérifier le certificat",
+        "de": "Zertifikat prüfen",
+        "es": "Comprobar el certificado"
+      },
+      "description": {
+        "en": "Leave off with the self-signed certificate SRM ships with.",
+        "fr": "Laissez désactivé avec le certificat auto-signé fourni par SRM.",
+        "de": "Mit dem selbstsignierten Zertifikat von SRM deaktiviert lassen.",
+        "es": "Déjelo desactivado con el certificado autofirmado de SRM."
+      },
+      "required": false,
+      "default": false
     },
     {
       "key": "poll_frequency",
       "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "label": {
+        "en": "Refresh interval (s)",
+        "fr": "Intervalle de rafraîchissement (s)",
+        "de": "Aktualisierungsintervall (s)",
+        "es": "Intervalo de actualización (s)"
+      },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "How often the router is read, in seconds (30 minimum).",
+        "fr": "Fréquence de lecture du routeur, en secondes (30 minimum).",
+        "de": "Wie oft der Router abgefragt wird, in Sekunden (mindestens 30).",
+        "es": "Frecuencia de lectura del router, en segundos (30 como mínimo)."
       },
       "required": false,
-      "default": 300,
-      "min": 60,
+      "default": 60,
+      "min": 30,
+      "max": 3600
+    },
+    {
+      "key": "disconnect_delay",
+      "type": "number",
+      "label": {
+        "en": "Disconnection delay (s)",
+        "fr": "Délai de déconnexion (s)",
+        "de": "Trennungsverzögerung (s)",
+        "es": "Retardo de desconexión (s)"
+      },
+      "description": {
+        "en": "How long a device must stay offline before it is reported as gone: phones put their Wi-Fi to sleep.",
+        "fr": "Durée hors ligne avant de considérer un appareil comme parti : les téléphones mettent leur Wi-Fi en veille.",
+        "de": "Wie lange ein Gerät offline sein muss, bevor es als abwesend gilt: Handys schalten ihr WLAN in den Ruhezustand.",
+        "es": "Tiempo sin conexión antes de considerar que un dispositivo se ha ido: los móviles suspenden su Wi-Fi."
+      },
+      "required": false,
+      "default": 180,
+      "min": 0,
       "max": 3600
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
+      "key": "test_connection",
+      "label": {
+        "en": "Test the connection",
+        "fr": "Tester la connexion",
+        "de": "Verbindung testen",
+        "es": "Probar la conexión"
+      },
       "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "device_connected",
+      "label": {
+        "en": "Device connected to the router",
+        "fr": "Appareil connecté au routeur",
+        "de": "Gerät mit dem Router verbunden",
+        "es": "Dispositivo conectado al router"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "A device joined the network of the router (a phone coming home).",
+        "fr": "Un appareil a rejoint le réseau du routeur (un téléphone qui rentre).",
+        "de": "Ein Gerät hat sich mit dem Netzwerk des Routers verbunden (ein Handy kommt heim).",
+        "es": "Un dispositivo se unió a la red del router (un móvil que vuelve a casa)."
       },
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
+          "label": {
+            "en": "Device",
+            "fr": "Appareil",
+            "de": "Gerät",
+            "es": "Dispositivo"
+          }
+        }
+      ],
+      "variables": [
+        {
+          "key": "name",
+          "type": "string",
+          "label": {
+            "en": "Device name",
+            "fr": "Nom de l'appareil",
+            "de": "Gerätename",
+            "es": "Nombre del dispositivo"
+          }
         },
         {
-          "key": "target",
-          "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
+          "key": "mac",
+          "type": "string",
+          "label": {
+            "en": "MAC address",
+            "fr": "Adresse MAC",
+            "de": "MAC-Adresse",
+            "es": "Dirección MAC"
+          }
+        },
+        {
+          "key": "ip",
+          "type": "string",
+          "label": {
+            "en": "IP address",
+            "fr": "Adresse IP",
+            "de": "IP-Adresse",
+            "es": "Dirección IP"
+          }
+        }
+      ]
+    },
+    {
+      "key": "device_disconnected",
+      "label": {
+        "en": "Device left the router",
+        "fr": "Appareil déconnecté du routeur",
+        "de": "Gerät vom Router getrennt",
+        "es": "Dispositivo desconectado del router"
+      },
+      "description": {
+        "en": "A device stayed offline longer than the disconnection delay.",
+        "fr": "Un appareil est resté hors ligne plus longtemps que le délai de déconnexion.",
+        "de": "Ein Gerät war länger als die Trennungsverzögerung offline.",
+        "es": "Un dispositivo estuvo desconectado más tiempo que el retardo de desconexión."
+      },
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Device",
+            "fr": "Appareil",
+            "de": "Gerät",
+            "es": "Dispositivo"
+          }
+        }
+      ],
+      "variables": [
+        {
+          "key": "name",
+          "type": "string",
+          "label": {
+            "en": "Device name",
+            "fr": "Nom de l'appareil",
+            "de": "Gerätename",
+            "es": "Nombre del dispositivo"
+          }
+        },
+        {
+          "key": "mac",
+          "type": "string",
+          "label": {
+            "en": "MAC address",
+            "fr": "Adresse MAC",
+            "de": "MAC-Adresse",
+            "es": "Dirección MAC"
+          }
+        },
+        {
+          "key": "ip",
+          "type": "string",
+          "label": {
+            "en": "IP address",
+            "fr": "Adresse IP",
+            "de": "IP-Adresse",
+            "es": "Dirección IP"
+          }
+        }
+      ]
+    },
+    {
+      "key": "new_device_detected",
+      "label": {
+        "en": "New device on the network",
+        "fr": "Nouvel appareil sur le réseau",
+        "de": "Neues Gerät im Netzwerk",
+        "es": "Nuevo dispositivo en la red"
+      },
+      "description": {
+        "en": "The router sees a device it never saw before.",
+        "fr": "Le routeur voit un appareil jamais vu auparavant.",
+        "de": "Der Router sieht ein Gerät, das er noch nie gesehen hat.",
+        "es": "El router ve un dispositivo que nunca había visto."
+      },
+      "variables": [
+        {
+          "key": "name",
+          "type": "string",
+          "label": {
+            "en": "Device name",
+            "fr": "Nom de l'appareil",
+            "de": "Gerätename",
+            "es": "Nombre del dispositivo"
+          }
+        },
+        {
+          "key": "mac",
+          "type": "string",
+          "label": {
+            "en": "MAC address",
+            "fr": "Adresse MAC",
+            "de": "MAC-Adresse",
+            "es": "Dirección MAC"
+          }
+        },
+        {
+          "key": "ip",
+          "type": "string",
+          "label": {
+            "en": "IP address",
+            "fr": "Adresse IP",
+            "de": "IP-Adresse",
+            "es": "Dirección IP"
+          }
+        }
+      ]
+    },
+    {
+      "key": "internet_connection_changed",
+      "label": {
+        "en": "Internet connection changed",
+        "fr": "Connexion Internet modifiée",
+        "de": "Internetverbindung geändert",
+        "es": "Conexión a Internet cambiada"
+      },
+      "description": {
+        "en": "The Internet connection of the router went down or came back.",
+        "fr": "La connexion Internet du routeur est tombée ou revenue.",
+        "de": "Die Internetverbindung des Routers ist ausgefallen oder zurück.",
+        "es": "La conexión a Internet del router se cayó o volvió."
+      },
+      "fields": [
+        {
+          "key": "status",
+          "type": "select",
+          "label": {
+            "en": "New status",
+            "fr": "Nouvel état",
+            "de": "Neuer Status",
+            "es": "Nuevo estado"
+          },
           "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
+            {
+              "value": "connected",
+              "label": {
+                "en": "Connected",
+                "fr": "Connectée",
+                "de": "Verbunden",
+                "es": "Conectada"
+              }
+            },
+            {
+              "value": "disconnected",
+              "label": {
+                "en": "Disconnected",
+                "fr": "Coupée",
+                "de": "Getrennt",
+                "es": "Desconectada"
+              }
+            }
           ]
         }
       ],
       "variables": [
         {
-          "key": "target",
-          "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "key": "connected",
+          "type": "boolean",
+          "label": {
+            "en": "Internet connected",
+            "fr": "Internet connecté",
+            "de": "Internet verbunden",
+            "es": "Internet conectado"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "refresh_router",
+      "label": {
+        "en": "Read the router",
+        "fr": "Lire le routeur",
+        "de": "Router abfragen",
+        "es": "Leer el router"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "Read the router now and give its status to the next actions.",
+        "fr": "Lit le routeur maintenant et transmet son état aux actions suivantes.",
+        "de": "Fragt den Router jetzt ab und gibt seinen Status an die folgenden Aktionen weiter.",
+        "es": "Lee el router ahora y pasa su estado a las acciones siguientes."
+      },
+      "timeout_seconds": 30,
+      "outputs": [
+        {
+          "key": "connected_devices",
+          "type": "number",
+          "label": {
+            "en": "Connected devices",
+            "fr": "Appareils connectés",
+            "de": "Verbundene Geräte",
+            "es": "Dispositivos conectados"
+          }
+        },
+        {
+          "key": "internet_connected",
+          "type": "boolean",
+          "label": {
+            "en": "Internet connected",
+            "fr": "Internet connecté",
+            "de": "Internet verbunden",
+            "es": "Internet conectado"
+          }
+        },
+        {
+          "key": "download_rate",
+          "type": "number",
+          "label": {
+            "en": "Download rate (Mbit/s)",
+            "fr": "Débit en réception (Mbit/s)",
+            "de": "Download-Rate (Mbit/s)",
+            "es": "Velocidad de descarga (Mbit/s)"
+          }
+        },
+        {
+          "key": "upload_rate",
+          "type": "number",
+          "label": {
+            "en": "Upload rate (Mbit/s)",
+            "fr": "Débit en envoi (Mbit/s)",
+            "de": "Upload-Rate (Mbit/s)",
+            "es": "Velocidad de subida (Mbit/s)"
+          }
+        }
+      ]
+    },
+    {
+      "key": "check_device",
+      "label": {
+        "en": "Check a device",
+        "fr": "Vérifier un appareil",
+        "de": "Gerät prüfen",
+        "es": "Comprobar un dispositivo"
+      },
+      "description": {
+        "en": "Tell whether a device is connected to the router right now.",
+        "fr": "Indique si un appareil est connecté au routeur en ce moment.",
+        "de": "Gibt an, ob ein Gerät gerade mit dem Router verbunden ist.",
+        "es": "Indica si un dispositivo está conectado al router en este momento."
+      },
+      "timeout_seconds": 30,
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
+          "label": {
+            "en": "Device",
+            "fr": "Appareil",
+            "de": "Gerät",
+            "es": "Dispositivo"
+          },
           "required": true
         }
       ],
       "outputs": [
         {
-          "key": "signalled",
+          "key": "connected",
           "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "label": {
+            "en": "Connected",
+            "fr": "Connecté",
+            "de": "Verbunden",
+            "es": "Conectado"
+          }
+        },
+        {
+          "key": "ip",
+          "type": "string",
+          "label": {
+            "en": "IP address",
+            "fr": "Adresse IP",
+            "de": "IP-Adresse",
+            "es": "Dirección IP"
+          }
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "router_overview",
+      "label": {
+        "en": "Synology router",
+        "fr": "Routeur Synology",
+        "de": "Synology-Router",
+        "es": "Router Synology"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "Throughput, Internet status, load and the devices connected right now.",
+        "fr": "Débit, état Internet, charge et appareils connectés en ce moment.",
+        "de": "Durchsatz, Internetstatus, Auslastung und aktuell verbundene Geräte.",
+        "es": "Caudal, estado de Internet, carga y dispositivos conectados ahora."
+      },
+      "icon": "wifi",
+      "action_timeout_seconds": 30
     }
   ]
 }

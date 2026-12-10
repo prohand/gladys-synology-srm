@@ -1,20 +1,63 @@
 # Synology SRM
 
-Synology SRM-Integration für Gladys Assistant.
+Verbinden Sie Ihren Synology-Router (SRM: RT1900ac, RT2600ac, MR2200ac, RT6600ax, WRX560…) mit Gladys: Sehen Sie, welche Geräte mit Ihrem Netzwerk verbunden sind — und damit, wer zu Hause ist —, und verfolgen Sie den Durchsatz des Routers und den Zustand Ihrer Internetverbindung. Alles bleibt in Ihrem lokalen Netzwerk: keine Cloud, kein Synology-Konto.
 
 ## Installation
 
-1. Öffnen Sie in Gladys **Integrationen** und dann den Store für externe Integrationen.
+1. Öffnen Sie in Gladys **Integrationen** und dann den Store der externen Integrationen.
 2. Suchen Sie **Synology SRM** und klicken Sie auf **Installieren**.
 3. Warten Sie, bis der Container gestartet ist: Die Integration erscheint in der Liste.
 
 ## Konfiguration
 
-Öffnen Sie den Reiter **Konfiguration** der Integration und füllen Sie die angeforderten Felder aus. Jedes Feld wird direkt auf dem Bildschirm erklärt. Speichern Sie: Die Integration verbindet sich und zeigt ihren Status an.
+Öffnen Sie den Reiter **Konfiguration** der Integration:
 
-## Verwendung
+| Feld                         | Eingabe                                                                                                                                            |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Adresse des Routers          | IP-Adresse oder Hostname des Routers, z. B. `192.168.1.1`.                                                                                         |
+| Port                         | `8001` für HTTPS (Standard), `8000` für HTTP.                                                                                                      |
+| Administratorkonto           | Ein SRM-Konto mit Administratorrechten, standardmäßig `admin`.                                                                                     |
+| Passwort                     | Sein Passwort.                                                                                                                                     |
+| HTTPS verwenden              | Standardmäßig aktiviert.                                                                                                                           |
+| Zertifikat prüfen            | Mit dem selbstsignierten Zertifikat von SRM deaktiviert lassen; aktivieren, wenn Sie ein vertrauenswürdiges Zertifikat haben.                      |
+| Aktualisierungsintervall (s) | Wie oft der Router abgefragt wird: standardmäßig 60 s, mindestens 30 s.                                                                            |
+| Trennungsverzögerung (s)     | Wie lange ein Gerät offline sein muss, bevor Gladys es als abwesend betrachtet (standardmäßig 180 s): Handys schalten ihr WLAN in den Ruhezustand. |
 
-Die von der Integration gefundenen Geräte erscheinen in Gladys. Sie können sie zu Ihren Dashboards hinzufügen und in Ihren Szenen verwenden.
+Speichern Sie und klicken Sie auf **Verbindung testen**: Die Meldung nennt das Routermodell und die Zahl der verbundenen Geräte.
+
+Gut zu wissen:
+
+- Das Konto muss **Administrator** von SRM sein, und die **2-Faktor-Authentifizierung muss deaktiviert** sein.
+- Gladys muss den Router über den gewählten Port erreichen: Aus Ihrem lokalen Netzwerk ist das standardmäßig der Fall.
+
+## Geräte
+
+Öffnen Sie den Reiter **Erkennung** (oder klicken Sie auf **Scannen**): Gladys listet
+
+- **den Router** mit seiner Internetverbindung (an/aus), seinen Download- und Upload-Raten (Mbit/s, gesamter Datenverkehr des Routers) und der Zahl der verbundenen Geräte;
+- **jedes dem Router bekannte Gerät** (Handys, Computer, Fernseher…), benannt nach dem Namen, den es im Netzwerk meldet, jeweils mit einer Anwesenheitsfunktion **Verbunden**.
+
+Fügen Sie den Router und die Geräte hinzu, die Sie verfolgen möchten, typischerweise die Handys der Familie: Ihre Anwesenheit zeigt, wer zu Hause ist. Die übrigen Geräte bleiben in der Liste, ohne Gladys zu belasten.
+
+## Szenen und Dashboards
+
+**Szenen-Auslöser**
+
+- **Gerät mit dem Router verbunden**: Ein Gerät tritt dem Netzwerk bei (ein Handy kommt heim). Filter auf ein Gerät; die Szene erhält seinen Namen, seine MAC-Adresse und seine IP-Adresse.
+- **Gerät vom Router getrennt**: Ein Gerät war länger als die Trennungsverzögerung offline. Gleicher Filter, gleiche Variablen.
+- **Neues Gerät im Netzwerk**: Der Router sieht ein Gerät, das er noch nie gesehen hat (ein Gast, ein Eindringling…). Die Szene erhält seinen Namen, seine MAC-Adresse und seine IP-Adresse.
+- **Internetverbindung geändert**: Die Internetverbindung des Routers fällt aus oder ist wieder da. Filter auf den neuen Status.
+
+**Szenen-Aktionen**
+
+- **Router abfragen**: Fragt den Router sofort ab und gibt den folgenden Aktionen die Zahl der verbundenen Geräte, den Internetstatus sowie die Download- und Upload-Raten weiter.
+- **Gerät prüfen**: Gibt an, ob ein gewähltes Gerät gerade verbunden ist (`connected`), mit seiner IP-Adresse.
+
+**Dashboard-Widget**
+
+- **Synology-Router**: Download- und Upload-Raten, Zahl der verbundenen Geräte, Liste der verbundenen Geräte (WLAN oder Kabel), Internetstatus, Prozessor- und Speicherauslastung des Routers und eine Schaltfläche **Aktualisieren**.
+
+Die Funktionen der Geräte (Anwesenheit, Durchsatz, Internet) lassen sich auch in den Standard-Szenen-Auslösern und Widgets von Gladys verwenden.
 
 ## Hilfe
 
