@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-10
+
 ### Added
 
 - First version of the Synology SRM integration, created from the Gladys JavaScript template.
@@ -29,4 +31,5 @@ the notes of the version's GitHub Release.
 
 - Demo devices, Open-Meteo weather example and their manifest entries, tests and documentation from the template.
 
-[Unreleased]: https://github.com/prohand/gladys-synology-srm/commits/main
+[Unreleased]: https://github.com/prohand/gladys-synology-srm/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/prohand/gladys-synology-srm/releases/tag/v1.1.0
