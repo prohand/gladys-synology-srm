@@ -1,167 +1,188 @@
 // -----------------------------------------------------------------------------
-// Dashboard widgets (SDK v0.14+, Gladys 5.1+).
+// Dashboard widget (manifest `widgets`): `router_overview`.
 //
-// A widget puts the integration's own data on the Gladys dashboard without a
-// dedicated core widget. The manifest `widgets` field declares its identity
-// (key, label, icon, optional per-instance `settings`); at runtime the
-// integration returns a DECLARATIVE content — `text`, `value`, `gauge`,
-// `status`, `chart`, `card-list`, `image`, `button` — that the core renders
-// with its own theme, dark mode and translations. No HTML, no CSS.
-//
-// Each entry of WIDGETS is keyed by the widget `key` and exposes:
-//   - get(gladys, { settings, language, units, config }): the content,
-//     registered by index.js with `gladys.onWidgetGet(key, ...)`;
-//   - action(gladys, { actionKey, params, settings, config }) (optional): a
-//     tapped `button` carrying an `action`, registered with
-//     `gladys.onWidgetAction`.
-//
-// Check your contents in the tests with `validateWidgetContent` (exported by
-// the SDK, see test/widgets.test.js), or run with DEBUG=gladys-integration-sdk
-// to have the SDK log every violation of the vocabulary and the budget.
+// The essentials of the router on one card: throughput, number of connected
+// devices, Internet status, load, and who is connected right now, with a
+// button to read the router again. Every value is computed from the last
+// read of the monitor — the widget works even before the user created the
+// router device — and the monitor nudges the widget when the list of
+// connected devices or the Internet status changes.
 // -----------------------------------------------------------------------------
 
-import {
-  createLogger,
-  DEVICE_FEATURE_CATEGORIES,
-  DEVICE_TRANSPORTS,
-  WIDGET_COLORS,
-} from '@gladysassistant/integration-sdk';
-import { identifyDevice } from './devices/index.js';
-import { weatherStation } from './devices/weatherStation.js';
-import { plug } from './devices/plug.js';
-import { light } from './devices/light.js';
+import { createLogger, WIDGET_COLORS } from '@gladysassistant/integration-sdk';
 
 const logger = createLogger({ name: 'widgets' });
 
-// Widget key, as declared in the manifest `widgets` field.
-export const DEMO_STATUS_WIDGET = 'demo_status';
+export const ROUTER_OVERVIEW_WIDGET = 'router_overview';
 
-// Keys of the `button` actions the demo_status content declares.
-const DEMO_STATUS_ACTIONS = { IDENTIFY_LIGHT: 'identify_light' };
+const ACTIONS = { REFRESH: 'refresh' };
 
-// How the plug transport reads in the status list.
-const TRANSPORT_STATUS = {
-  [DEVICE_TRANSPORTS.LOCAL]: { value: { en: 'Local', fr: 'Locale' }, color: WIDGET_COLORS.SUCCESS },
-  [DEVICE_TRANSPORTS.CLOUD]: { value: { en: 'Cloud', fr: 'Cloud' }, color: WIDGET_COLORS.INFO },
-  [DEVICE_TRANSPORTS.UNREACHABLE]: {
-    value: { en: 'Unreachable', fr: 'Injoignable' },
-    color: WIDGET_COLORS.DANGER,
+// The card-list shows at most 8 rows in `list` display.
+const MAX_LISTED = 8;
+
+const T = {
+  download: { en: 'Download', fr: 'Réception', de: 'Download', es: 'Descarga' },
+  upload: { en: 'Upload', fr: 'Envoi', de: 'Upload', es: 'Subida' },
+  connected: { en: 'Connected', fr: 'Connectés', de: 'Verbunden', es: 'Conectados' },
+  internet: { en: 'Internet', fr: 'Internet', de: 'Internet', es: 'Internet' },
+  up: { en: 'Connected', fr: 'Connecté', de: 'Verbunden', es: 'Conectado' },
+  down: { en: 'Disconnected', fr: 'Déconnecté', de: 'Getrennt', es: 'Desconectado' },
+  unknown: { en: 'Unknown', fr: 'Inconnu', de: 'Unbekannt', es: 'Desconocido' },
+  cpu: { en: 'Processor', fr: 'Processeur', de: 'Prozessor', es: 'Procesador' },
+  memory: { en: 'Memory', fr: 'Mémoire', de: 'Speicher', es: 'Memoria' },
+  model: { en: 'Router', fr: 'Routeur', de: 'Router', es: 'Router' },
+  wifi: { en: 'Wi-Fi', fr: 'Wi-Fi', de: 'WLAN', es: 'Wi-Fi' },
+  wired: { en: 'Wired', fr: 'Filaire', de: 'Kabel', es: 'Cable' },
+  refresh: { en: 'Refresh', fr: 'Actualiser', de: 'Aktualisieren', es: 'Actualizar' },
+  refreshed: {
+    en: 'Router read again.',
+    fr: 'Routeur relu.',
+    de: 'Router neu gelesen.',
+    es: 'Router leído de nuevo.',
+  },
+  none: {
+    en: 'No device connected.',
+    fr: 'Aucun appareil connecté.',
+    de: 'Kein Gerät verbunden.',
+    es: 'Ningún dispositivo conectado.',
+  },
+  waiting: {
+    en: 'Waiting for the first read of the router: check the configuration.',
+    fr: 'En attente de la première lecture du routeur : vérifiez la configuration.',
+    de: 'Warten auf die erste Abfrage des Routers: Konfiguration prüfen.',
+    es: 'Esperando la primera lectura del router: compruebe la configuración.',
   },
 };
 
-// A live tile references a feature by its external_id: read it from the
-// discovery payload itself, so the widget and the device never disagree.
-function featureExternalId(gladys, config, blueprint, category) {
-  const device = blueprint.buildDevice(gladys, config);
-  return device.features.find((feature) => feature.category === category).external_id;
-}
+const more = (count) => ({
+  en: `And ${count} more device(s).`,
+  fr: `Et ${count} autre(s) appareil(s).`,
+  de: `Und ${count} weitere(s) Gerät(e).`,
+  es: `Y ${count} dispositivo(s) más.`,
+});
 
-function plugConnectionStatus(gladys, config) {
-  const { transport, degraded } = plug.transport(gladys, config);
-  const { value, color } = TRANSPORT_STATUS[transport];
-  if (degraded) {
+const rateTile = (label, value, icon) => ({
+  type: 'value',
+  label,
+  icon,
+  value: value ?? '—',
+  ...(value === null ? {} : { unit: 'Mbit/s' }),
+});
+
+const percent = (value) => (value === null ? T.unknown : `${Math.round(value)} %`);
+
+// Above 85 % the router struggles: show it.
+const loadColor = (value) =>
+  value === null
+    ? WIDGET_COLORS.NEUTRAL
+    : value >= 85
+      ? WIDGET_COLORS.WARNING
+      : WIDGET_COLORS.SUCCESS;
+
+const refreshButton = {
+  type: 'button',
+  label: T.refresh,
+  icon: 'refresh-cw',
+  style: 'secondary',
+  action: { key: ACTIONS.REFRESH },
+};
+
+export function buildRouterOverview(monitor) {
+  const snapshot = monitor.snapshot;
+  if (!snapshot) {
     return {
-      value: { en: `${value.en} (degraded mode)`, fr: `${value.fr} (mode dégradé)` },
-      color: WIDGET_COLORS.WARNING,
+      ttl_seconds: 60,
+      components: [{ type: 'text', variant: 'body', text: T.waiting }, refreshButton],
     };
   }
-  return { value, color };
+  const present = monitor.presentClients();
+  const internet =
+    snapshot.internet === null
+      ? { value: T.unknown, color: WIDGET_COLORS.NEUTRAL }
+      : snapshot.internet
+        ? { value: T.up, color: WIDGET_COLORS.SUCCESS }
+        : { value: T.down, color: WIDGET_COLORS.DANGER };
+
+  const components = [
+    rateTile(T.download, snapshot.downloadMbps, 'download'),
+    rateTile(T.upload, snapshot.uploadMbps, 'upload'),
+    { type: 'value', label: T.connected, icon: 'smartphone', value: present.length },
+  ];
+  if (present.length > 0) {
+    components.push({
+      type: 'card-list',
+      display: 'list',
+      items: present.slice(0, MAX_LISTED).map((client) => ({
+        title: client.name,
+        ...(client.ip ? { subtitle: client.ip } : {}),
+        badge: client.wireless
+          ? { text: T.wifi, color: WIDGET_COLORS.INFO }
+          : { text: T.wired, color: WIDGET_COLORS.NEUTRAL },
+      })),
+    });
+    if (present.length > MAX_LISTED) {
+      components.push({
+        type: 'text',
+        variant: 'caption',
+        text: more(present.length - MAX_LISTED),
+      });
+    }
+  } else {
+    components.push({ type: 'text', variant: 'caption', text: T.none });
+  }
+  components.push({
+    type: 'status',
+    items: [
+      { label: T.internet, icon: 'globe', ...internet },
+      {
+        label: T.cpu,
+        icon: 'cpu',
+        value: percent(snapshot.cpuLoad),
+        color: loadColor(snapshot.cpuLoad),
+      },
+      {
+        label: T.memory,
+        icon: 'database',
+        value: percent(snapshot.memoryUsage),
+        color: loadColor(snapshot.memoryUsage),
+      },
+      ...(snapshot.router.model
+        ? [
+            {
+              label: T.model,
+              icon: 'wifi',
+              value: snapshot.router.model,
+              color: WIDGET_COLORS.NEUTRAL,
+            },
+          ]
+        : []),
+    ],
+  });
+  components.push(refreshButton);
+  // The throughput moves all the time: re-pull at the pace of the reads.
+  return { ttl_seconds: 60, components };
 }
 
 export const WIDGETS = {
-  [DEMO_STATUS_WIDGET]: {
-    // `settings` holds the per-instance values of the declared `settings`
-    // (none here); `language` and `units` are those of the user viewing the
-    // dashboard, for the values you format yourself. Multi-language objects
-    // (`{ en, fr }`) are picked by the core, like everywhere else.
-    async get(gladys, { config }) {
-      logger.debug(`onWidgetGet <- ${DEMO_STATUS_WIDGET}`);
-      return {
-        // Reload policy: the computed parts below only change with the
-        // config, and index.js nudges the widget on every (re)connection and
-        // config update (see refreshWidgets) — the TTL is just a safety net.
-        ttl_seconds: 300,
-        components: [
-          // Device-bound tiles: LIVE, they follow the published states over
-          // the core's real-time path. No TTL, no nudge involved.
-          {
-            type: 'value',
-            label: { en: 'Temperature', fr: 'Température' },
-            icon: 'thermometer',
-            device_feature: featureExternalId(
-              gladys,
-              config,
-              weatherStation,
-              DEVICE_FEATURE_CATEGORIES.TEMPERATURE_SENSOR,
-            ),
-          },
-          {
-            type: 'value',
-            label: { en: 'Office plug', fr: 'Prise du bureau' },
-            icon: 'zap',
-            device_feature: featureExternalId(
-              gladys,
-              config,
-              plug,
-              DEVICE_FEATURE_CATEGORIES.ENERGY_SENSOR,
-            ),
-          },
-          // Computed rows: what the integration knows that no device feature
-          // carries. Served from the core cache until the TTL or a nudge.
-          {
-            type: 'status',
-            items: [
-              {
-                label: { en: 'Plug connection', fr: 'Connexion de la prise' },
-                icon: 'wifi',
-                ...plugConnectionStatus(gladys, config),
-              },
-              {
-                label: { en: 'Observed location', fr: 'Position observée' },
-                icon: 'map-pin',
-                value: `${config.latitude.toFixed(2)}, ${config.longitude.toFixed(2)}`,
-                color: WIDGET_COLORS.NEUTRAL,
-              },
-            ],
-          },
-          // `params` are declared HERE and sent back as-is: the handler never
-          // receives user input (a dashboard can hang on a public wall).
-          {
-            type: 'button',
-            label: { en: 'Identify the light', fr: 'Identifier la lampe' },
-            icon: 'eye',
-            style: 'secondary',
-            action: {
-              key: DEMO_STATUS_ACTIONS.IDENTIFY_LIGHT,
-              params: { device: light.deviceExternalId(gladys) },
-            },
-          },
-        ],
-      };
+  [ROUTER_OVERVIEW_WIDGET]: {
+    async get(_gladys, { monitor }) {
+      logger.debug(`onWidgetGet <- ${ROUTER_OVERVIEW_WIDGET}`);
+      return buildRouterOverview(monitor);
     },
 
-    // Resolve an optional toast (string or multi-language object, ≤ 200
-    // characters). After a successful action the core drops the cached
-    // content and every open dashboard refetches it: no nudge needed.
-    async action(gladys, { actionKey, params, config }) {
-      logger.info(`onWidgetAction <- ${DEMO_STATUS_WIDGET}.${actionKey}`);
-      if (actionKey === DEMO_STATUS_ACTIONS.IDENTIFY_LIGHT) {
-        return identifyDevice(gladys, params.device, config);
+    async action(_gladys, { actionKey, monitor }) {
+      logger.info(`onWidgetAction <- ${ROUTER_OVERVIEW_WIDGET}.${actionKey}`);
+      if (actionKey === ACTIONS.REFRESH) {
+        // Throws when the router cannot be reached: the toast shows why.
+        await monitor.refresh();
+        return T.refreshed;
       }
-      // Throwing acks the action as failed: the message reaches the user.
       throw new Error(`Unknown widget action: ${actionKey}`);
     },
   },
 };
 
-/**
- * Freshness nudge: ask the core to re-pull every widget NOW instead of
- * waiting for the content TTL. Call it when you KNOW a computed content
- * changed (here: the config, which drives the plug transport and the observed
- * location) — and after every (re)connection, since the nudges are
- * fire-and-forget: rate-limited core-side to 1 per 10 s per widget, dropped
- * silently while disconnected.
- */
+/** Ask the core to re-pull every widget now (fire-and-forget, rate-limited). */
 export function refreshWidgets(gladys) {
   for (const key of Object.keys(WIDGETS)) {
     gladys.requestWidgetRefresh(key);

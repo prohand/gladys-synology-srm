@@ -2,7 +2,9 @@
 
 Synology SRM routers: connected devices, throughput, router status
 
-_Intégration Synology SRM pour Gladys Assistant._
+_Routeurs Synology SRM : appareils connectés, débit et état du routeur._
+
+Reads the router locally through the SRM web API (the API the Home Assistant `synology_srm` integration uses): presence of every device connected to the network, router throughput and Internet status, scene triggers, scene actions and a dashboard widget.
 
 An external integration for [Gladys Assistant](https://gladysassistant.com), built with the official SDK [`@gladysassistant/integration-sdk`](https://github.com/GladysAssistant/integration-sdk-js) (`^0.16.1`), from the [official JavaScript template](https://github.com/GladysAssistant/integration-template-js).
 

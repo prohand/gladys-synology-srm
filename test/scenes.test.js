@@ -2,92 +2,109 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
-import { DEVICE_BLUEPRINTS } from '../src/devices/index.js';
-import { MOTION_DETECTED_TRIGGER, motionSensor } from '../src/devices/motionSensor.js';
-import { SCENE_ACTIONS } from '../src/scenes.js';
-import { normalizeConfig } from '../src/config.js';
+import { registerHandlers } from '../src/app.js';
+import { clientIds, routerIds } from '../src/devices/index.js';
+import { createMemoryStore } from '../src/store.js';
+import { CONFIG, clientFactory, createFakeRouter } from './helpers.js';
 
 const manifest = JSON.parse(
   await readFile(new URL('../gladys-assistant-integration.json', import.meta.url), 'utf8'),
 );
-const config = normalizeConfig();
+const outputsOf = (key) =>
+  manifest.scene_actions.find((entry) => entry.key === key).outputs.map((o) => o.key);
 
-const declarationOf = (list, key) => manifest[list].find((entry) => entry.key === key);
-const keysOf = (list) => (list ?? []).map((entry) => entry.key);
-const deviceIdOf = (gladys, key) =>
-  DEVICE_BLUEPRINTS.find((bp) => bp.key === key).deviceExternalId(gladys);
+async function setup(t, { router = createFakeRouter(), devices = [] } = {}) {
+  const gladys = createFakeGladys({ config: CONFIG, devices });
+  const app = registerHandlers(gladys, {
+    createClient: clientFactory(router),
+    store: createMemoryStore(),
+  });
+  t.after(() => app.stop());
+  // Like Gladys: the config and the created devices come with the connection.
+  await gladys.connect();
+  return { gladys, router };
+}
 
-// Let the async interval callback run to completion.
-const flush = () => new Promise((resolve) => setImmediate(resolve));
-
-test('the motion sensor fires one motion_detected event per detection, none on the clear', async (t) => {
-  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
-  const gladys = createFakeGladys();
-  const stopPush = motionSensor.startPush(gladys, config);
-  try {
-    t.mock.timers.tick(60_000);
-    await flush();
-    assert.equal(gladys.fake.sceneEvents.length, 1, 'one detection, one event');
-    assert.equal(gladys.fake.sceneEvents[0].key, MOTION_DETECTED_TRIGGER);
-    assert.equal(gladys.fake.states.at(-1).state, 1, 'the state is still published');
-
-    t.mock.timers.tick(10_000);
-    await flush();
-    assert.equal(gladys.fake.states.at(-1).state, 0, 'the detection is cleared');
-    assert.equal(gladys.fake.sceneEvents.length, 1, 'the clear fires no event');
-  } finally {
-    stopPush();
+test('refresh_router reads the router and returns the declared outputs', async (t) => {
+  const { gladys } = await setup(t);
+  const ack = await gladys.fake.sceneAction('refresh_router', {});
+  assert.equal(ack.success, true);
+  assert.deepEqual(ack.data.outputs, {
+    connected_devices: 2,
+    internet_connected: true,
+    download_rate: 20,
+    upload_rate: 5,
+  });
+  for (const key of Object.keys(ack.data.outputs)) {
+    assert.ok(outputsOf('refresh_router').includes(key), `output ${key} is declared`);
   }
 });
 
-test('motion_detected data only carries keys the trigger declares', async (t) => {
-  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
-  const gladys = createFakeGladys();
-  const stopPush = motionSensor.startPush(gladys, config);
-  try {
-    t.mock.timers.tick(60_000);
-    await flush();
-  } finally {
-    stopPush();
-  }
-  const [{ data }] = gladys.fake.sceneEvents;
-  const trigger = declarationOf('scene_triggers', MOTION_DETECTED_TRIGGER);
-  // The core keeps the `fields` keys (filters) and the `variables` keys
-  // (exposed to the scene): any other key would be silently dropped.
-  const declared = [...keysOf(trigger.fields), ...keysOf(trigger.variables)];
-  for (const [key, value] of Object.entries(data)) {
-    assert.ok(declared.includes(key), `data.${key} is not declared, the core would drop it`);
-    assert.ok(value === null || typeof value !== 'object', `data.${key} must be a primitive`);
-  }
-  // A `"source": "devices"` filter stores a device external_id.
-  assert.equal(data.device, deviceIdOf(gladys, 'motion-sensor'));
-  const targets = trigger.fields.find((field) => field.key === 'target').options;
-  assert.ok(
-    targets.some((option) => option.value === data.target),
-    `data.target "${data.target}" must be one of the filter options`,
+test('refresh_router fails the action when the router is unreachable', async (t) => {
+  const router = createFakeRouter();
+  router.down = true;
+  const { gladys } = await setup(t, { router });
+  const ack = await gladys.fake.sceneAction('refresh_router', {});
+  assert.equal(ack.success, false);
+  assert.match(ack.error, /ECONNREFUSED/);
+});
+
+test('check_device tells whether the chosen device is connected', async (t) => {
+  const router = createFakeRouter();
+  const { gladys } = await setup(t, { router });
+  const phone = clientIds(gladys, 'aa:bb:cc:00:00:01').device;
+  const tv = clientIds(gladys, 'aa:bb:cc:00:00:03').device;
+  assert.deepEqual(
+    (await gladys.fake.sceneAction('check_device', { device: phone })).data.outputs,
+    {
+      connected: true,
+      ip: '192.168.1.20',
+    },
   );
-});
-
-test('identify_device signals the chosen device and returns the declared outputs', async () => {
-  const gladys = createFakeGladys();
-  const outputs = await SCENE_ACTIONS.identify_device(gladys, {
-    fields: { device: deviceIdOf(gladys, 'light') },
-    config,
+  assert.deepEqual((await gladys.fake.sceneAction('check_device', { device: tv })).data.outputs, {
+    connected: false,
+    ip: '',
   });
-  assert.deepEqual(outputs, { signalled: true });
-  const declared = keysOf(declarationOf('scene_actions', 'identify_device').outputs);
-  for (const key of Object.keys(outputs)) {
-    assert.ok(declared.includes(key), `output "${key}" is not declared, the core would drop it`);
+  for (const key of ['connected', 'ip']) {
+    assert.ok(outputsOf('check_device').includes(key));
   }
 });
 
-test('identify_device reports a device that cannot signal itself through its output', async () => {
-  // Not a failure: a scene action is never a condition, the scene author
-  // gates the following actions on the output instead.
-  const gladys = createFakeGladys();
-  const outputs = await SCENE_ACTIONS.identify_device(gladys, {
-    fields: { device: deviceIdOf(gladys, 'weather-station') },
-    config,
+test('check_device on a created device the router forgot answers "not connected"', async (t) => {
+  const gone = 'ext:test-integration:client:001122334455';
+  const { gladys } = await setup(t, { devices: [{ external_id: gone }] });
+  const ack = await gladys.fake.sceneAction('check_device', { device: gone });
+  assert.deepEqual(ack.data.outputs, { connected: false, ip: '' });
+});
+
+test('check_device fails on a device that is not a network client', async (t) => {
+  const { gladys } = await setup(t);
+  const router = routerIds(gladys, '1890PDN123456').device;
+  const ack = await gladys.fake.sceneAction('check_device', { device: router });
+  assert.equal(ack.success, false);
+  assert.match(ack.error, /not the router/);
+  const unknown = await gladys.fake.sceneAction('check_device', {
+    device: 'ext:test-integration:client:ffffffffffff',
   });
-  assert.deepEqual(outputs, { signalled: false });
+  assert.equal(unknown.success, false);
+  assert.match(unknown.error, /Unknown device/);
+});
+
+test('the test_connection action describes the router', async (t) => {
+  const { gladys } = await setup(t);
+  const ack = await gladys.fake.action('test_connection', {});
+  assert.equal(ack.success, true);
+  assert.match(ack.data.message.en, /Synology RT2600ac: 2 device\(s\) online, Internet up/);
+  for (const lang of ['fr', 'de', 'es']) {
+    assert.ok(ack.data.message[lang], `message in ${lang}`);
+  }
+});
+
+test('the test_connection action shows why the router cannot be reached', async (t) => {
+  const router = createFakeRouter({ password: 'another' });
+  const { gladys } = await setup(t, { router });
+  const ack = await gladys.fake.action('test_connection', {});
+  assert.equal(ack.success, false);
+  assert.match(ack.error, /wrong username or password/);
+  assert.ok(!ack.error.includes(CONFIG.password), 'the password never shows');
 });

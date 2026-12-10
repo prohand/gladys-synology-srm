@@ -31,16 +31,22 @@ pushing.
 ## Architecture
 
 ```
-index.js                          SDK wiring only: handlers registered before connect()
-src/devices/index.js              registry of the device blueprints + dispatch helpers
-src/devices/<type>.js             one device type per file (buildDevice, onPoll, onSetValue...)
+index.js                          SDK wiring only: creates the client, registers src/app.js, connects
+src/app.js                        handlers (scan, actions, scene actions, widgets, config, lifecycle)
+src/monitor.js                    reads the router on a timer: states, scene triggers, connection status
+src/srm/client.js                 local SRM web API client (auth.cgi / entry.cgi)
+src/srm/snapshot.js               normalizes one read of the router
+src/devices/router.js             the router device (Internet, throughput, connected devices)
+src/devices/networkClient.js      one device per network client (presence), keyed by MAC
+src/devices/index.js              discovery payload + helpers
+src/store.js                      /data persistence (router id, MACs already seen)
+src/actions.js                    manifest `actions` handlers
 src/scenes.js                     scene action handlers (manifest `scene_actions`)
 src/widgets.js                    dashboard widget handlers (manifest `widgets`)
 src/config.js                     DEFAULT_CONFIG (mirrors the manifest defaults) + normalization
-src/weather.js                    example driver (Open-Meteo)
 gladys-assistant-integration.json manifest: name, config_schema, actions, image...
-docs/en.md, docs/fr.md            user documentation, re-hosted by Gladys (mandatory)
-test/                             node --test, against the SDK's fake Gladys (integration-sdk/testing)
+docs/en.md, fr.md, de.md, es.md   user documentation, re-hosted by Gladys (mandatory)
+test/                             node --test, against the SDK's fake Gladys and a fake router (test/helpers.js)
 .github/scripts/release.mjs       release helpers (manifest bump, changelog), tested in test/
 ```
 
